@@ -1,0 +1,821 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers (Phase 3)
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(u) {
+      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-zA-Z0-9_]+$');
+    }
+
+    function isValidLowerUsername(u) {
+      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-z0-9_]+$');
+    }
+
+    function isStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isSafeHttpOrEmpty(url) {
+      return url == '' || url.matches('^https?://.*');
+    }
+
+    function isSafeMediaOrEmpty(url) {
+      return url == '' || url.matches('^https?://.*') || url.matches('^/api/media/cover\\?.*') || url.matches('^/src/assets/.*');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'rajutkurs@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admin_roles/$(request.auth.uid)));
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Pillar 2)
+    // =========================================================================
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'provider', 'onboardingCompleted', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'provider', 'emailVerified', 'onboardingCompleted', 'onboardingSkipped', 'accountStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 254
+        && data.provider in ['google.com', 'password', 'unknown']
+        && (!('emailVerified' in data) || data.emailVerified is bool)
+        && data.onboardingCompleted is bool
+        && (!('onboardingSkipped' in data) || data.onboardingSkipped is bool)
+        && data.accountStatus in ['active', 'suspended', 'deleted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'photoURL', 'bio', 'favoriteGenres', 'favoriteManhwaIds', 'isPublic', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidUsername(data.username)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500 && isSafeMediaOrEmpty(data.photoURL)))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 400))
+        && (!('favoriteGenres' in data) || isStringList(data.favoriteGenres, 15))
+        && (!('favoriteManhwaIds' in data) || isStringList(data.favoriteManhwaIds, 30))
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidLowerUsername(data.username)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPreferences(data) {
+      return data.keys().hasAll(['uid', 'romancePreference', 'publicationPreference', 'themeMode', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'favoriteGenres', 'favoriteManhwaIds', 'protagonistTypes', 'preferredThemes',
+          'romancePreference', 'publicationPreference', 'readingMoods', 'themeMode',
+          'inAppNotifications', 'emailNotifications', 'followedUpdatesNotifications',
+          'showReadingActivity', 'showReviews', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && (!('favoriteGenres' in data) || isStringList(data.favoriteGenres, 20))
+        && (!('favoriteManhwaIds' in data) || isStringList(data.favoriteManhwaIds, 30))
+        && (!('protagonistTypes' in data) || isStringList(data.protagonistTypes, 12))
+        && (!('preferredThemes' in data) || isStringList(data.preferredThemes, 20))
+        && data.romancePreference in ['no_romance', 'minimal', 'moderate', 'heavy', 'no_preference']
+        && data.publicationPreference in ['completed', 'ongoing', 'both']
+        && (!('readingMoods' in data) || isStringList(data.readingMoods, 10))
+        && data.themeMode in ['dark', 'light', 'system']
+        && (!('inAppNotifications' in data) || data.inAppNotifications is bool)
+        && (!('emailNotifications' in data) || data.emailNotifications is bool)
+        && (!('followedUpdatesNotifications' in data) || data.followedUpdatesNotifications is bool)
+        && (!('showReadingActivity' in data) || data.showReadingActivity is bool)
+        && (!('showReviews' in data) || data.showReviews is bool)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManhwa(data) {
+      return data.keys().hasAll(['id', 'title', 'publicationStatus', 'sourceName', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'title', 'alternativeTitles', 'synopsis', 'author', 'artist',
+          'genres', 'themes', 'protagonistTypes', 'protagonistGender', 'romanceLevel',
+          'publicationStatus', 'chapterCount', 'releaseYear', 'externalScore', 'popularity',
+          'artStyle', 'readingMoods', 'contentWarnings', 'coverImage', 'bannerImage',
+          'officialUrl', 'officialPlatform', 'sourceName', 'sourceId', 'sourceUrl',
+          'lastVerifiedAt', 'verificationStatus', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && (!('alternativeTitles' in data) || isStringList(data.alternativeTitles, 15))
+        && (!('synopsis' in data) || (data.synopsis is string && data.synopsis.size() <= 4000))
+        && (!('author' in data) || (data.author is string && data.author.size() <= 120))
+        && (!('artist' in data) || (data.artist is string && data.artist.size() <= 120))
+        && (!('genres' in data) || isStringList(data.genres, 15))
+        && (!('themes' in data) || isStringList(data.themes, 25))
+        && (!('protagonistTypes' in data) || isStringList(data.protagonistTypes, 10))
+        && (!('protagonistGender' in data) || data.protagonistGender in ['male', 'female', 'ensemble', 'unknown'])
+        && (!('romanceLevel' in data) || data.romanceLevel in ['none', 'minimal', 'moderate', 'heavy', 'unknown'])
+        && data.publicationStatus in ['ongoing', 'completed', 'hiatus', 'cancelled', 'unknown']
+        && (!('chapterCount' in data) || data.chapterCount == null || (data.chapterCount is number && data.chapterCount >= 0 && data.chapterCount <= 20000))
+        && (!('releaseYear' in data) || data.releaseYear == null || (data.releaseYear is number && data.releaseYear >= 1950 && data.releaseYear <= 2100))
+        && (!('externalScore' in data) || data.externalScore == null || (data.externalScore is number && data.externalScore >= 0 && data.externalScore <= 100))
+        && (!('popularity' in data) || data.popularity == null || (data.popularity is number && data.popularity >= 0))
+        && (!('artStyle' in data) || (data.artStyle is string && data.artStyle.size() <= 80))
+        && (!('readingMoods' in data) || isStringList(data.readingMoods, 10))
+        && (!('contentWarnings' in data) || isStringList(data.contentWarnings, 10))
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 500 && isSafeMediaOrEmpty(data.coverImage)))
+        && (!('bannerImage' in data) || (data.bannerImage is string && data.bannerImage.size() <= 500 && isSafeMediaOrEmpty(data.bannerImage)))
+        && (!('officialUrl' in data) || (data.officialUrl is string && data.officialUrl.size() <= 500 && isSafeHttpOrEmpty(data.officialUrl)))
+        && (!('officialPlatform' in data) || (data.officialPlatform is string && data.officialPlatform.size() <= 80))
+        && data.sourceName in ['anilist', 'mangadex', 'manual']
+        && (!('sourceId' in data) || (data.sourceId is string && data.sourceId.size() <= 128))
+        && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500 && isSafeHttpOrEmpty(data.sourceUrl)))
+        && (!('lastVerifiedAt' in data) || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 64))
+        && data.verificationStatus in ['verified', 'pending', 'archived']
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTitleAlias(data) {
+      return data.keys().hasAll(['manhwaId', 'alias', 'createdAt'])
+        && data.keys().hasOnly(['manhwaId', 'alias', 'language', 'createdAt'])
+        && isValidId(data.manhwaId)
+        && data.alias is string && data.alias.size() >= 1 && data.alias.size() <= 200
+        && (!('language' in data) || (data.language is string && data.language.size() <= 20))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTaxonomy(data) {
+      return data.keys().hasAll(['id', 'name', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExternalSource(data) {
+      return data.keys().hasAll(['id', 'name', 'baseUrl', 'status', 'lastCheckedAt'])
+        && data.keys().hasOnly(['id', 'name', 'baseUrl', 'status', 'attribution', 'rateLimitNote', 'lastCheckedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.baseUrl is string && data.baseUrl.size() >= 1 && data.baseUrl.size() <= 300
+        && data.status in ['healthy', 'degraded', 'offline']
+        && (!('attribution' in data) || (data.attribution is string && data.attribution.size() <= 300))
+        && (!('rateLimitNote' in data) || (data.rateLimitNote is string && data.rateLimitNote.size() <= 200))
+        && data.lastCheckedAt is timestamp;
+    }
+
+    function isValidTitleSourceRecord(data) {
+      return data.keys().hasAll(['manhwaId', 'sourceName', 'externalId', 'conflictFlag', 'lastVerifiedAt'])
+        && data.keys().hasOnly(['manhwaId', 'sourceName', 'externalId', 'externalUrl', 'conflictFlag', 'conflictNotes', 'lastVerifiedAt'])
+        && isValidId(data.manhwaId)
+        && data.sourceName in ['anilist', 'mangadex', 'manual']
+        && data.externalId is string && data.externalId.size() <= 128
+        && (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 500))
+        && data.conflictFlag is bool
+        && (!('conflictNotes' in data) || (data.conflictNotes is string && data.conflictNotes.size() <= 500))
+        && data.lastVerifiedAt is timestamp;
+    }
+
+    function isValidLibraryEntry(data) {
+      return data.keys().hasAll(['userId', 'manhwaId', 'manhwaTitle', 'status', 'currentChapter', 'addedAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'manhwaId', 'manhwaTitle', 'coverImage', 'status',
+          'currentChapter', 'totalChapters', 'personalRating', 'notes',
+          'isFavorite', 'addedAt', 'completedAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && isValidId(data.manhwaId)
+        && data.manhwaTitle is string && data.manhwaTitle.size() >= 1 && data.manhwaTitle.size() <= 200
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 500))
+        && data.status in ['reading', 'completed', 'plan_to_read', 'on_hold', 'dropped']
+        && data.currentChapter is number && data.currentChapter >= 0 && data.currentChapter <= 20000
+        && (!('totalChapters' in data) || data.totalChapters == null || (data.totalChapters is number && data.totalChapters >= 0 && data.totalChapters <= 20000))
+        && (!('personalRating' in data) || data.personalRating == null || (data.personalRating is number && data.personalRating >= 1 && data.personalRating <= 10))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('isFavorite' in data) || data.isFavorite is bool)
+        && data.addedAt is timestamp
+        && (!('completedAt' in data) || data.completedAt == null || (data.completedAt is string && data.completedAt.size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['userId', 'manhwaId', 'manhwaTitle', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'manhwaId', 'manhwaTitle', 'coverImage', 'genres', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.manhwaId)
+        && data.manhwaTitle is string && data.manhwaTitle.size() >= 1 && data.manhwaTitle.size() <= 200
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 500))
+        && (!('genres' in data) || isStringList(data.genres, 15))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['userId', 'manhwaId', 'manhwaTitle', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'manhwaId', 'manhwaTitle', 'coverImage', 'note', 'collectionTag', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.manhwaId)
+        && data.manhwaTitle is string && data.manhwaTitle.size() >= 1 && data.manhwaTitle.size() <= 200
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 500))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && (!('collectionTag' in data) || (data.collectionTag is string && data.collectionTag.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFollowedTitle(data) {
+      return data.keys().hasAll(['userId', 'manhwaId', 'manhwaTitle', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'manhwaId', 'manhwaTitle', 'coverImage', 'lastKnownChapter', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.manhwaId)
+        && data.manhwaTitle is string && data.manhwaTitle.size() >= 1 && data.manhwaTitle.size() <= 200
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 500))
+        && (!('lastKnownChapter' in data) || data.lastKnownChapter == null || (data.lastKnownChapter is number && data.lastKnownChapter >= 0))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHistoryEntry(data) {
+      return data.keys().hasAll(['userId', 'manhwaId', 'manhwaTitle', 'action', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'manhwaId', 'manhwaTitle', 'coverImage', 'action', 'chapterNumber', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.manhwaId)
+        && data.manhwaTitle is string && data.manhwaTitle.size() >= 1 && data.manhwaTitle.size() <= 200
+        && (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 500))
+        && data.action in ['viewed', 'chapter_updated', 'status_changed']
+        && (!('chapterNumber' in data) || data.chapterNumber == null || (data.chapterNumber is number && data.chapterNumber >= 0))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'message', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'title', 'message', 'manhwaId', 'isRead', 'createdAt'])
+        && isValidId(data.userId)
+        && data.type in ['chapter_update', 'followed_update', 'recommendation', 'security']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && (!('manhwaId' in data) || (data.manhwaId is string && data.manhwaId.size() <= 128))
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['userId', 'authorName', 'manhwaId', 'manhwaTitle', 'rating', 'title', 'body', 'hasSpoilers', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'authorName', 'authorPhoto', 'manhwaId', 'manhwaTitle', 'rating', 'title', 'body', 'hasSpoilers', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && (!('authorPhoto' in data) || (data.authorPhoto is string && data.authorPhoto.size() <= 500))
+        && isValidId(data.manhwaId)
+        && data.manhwaTitle is string && data.manhwaTitle.size() >= 1 && data.manhwaTitle.size() <= 200
+        && data.rating is number && data.rating >= 1 && data.rating <= 10
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.body is string && data.body.size() >= 10 && data.body.size() <= 3000
+        && data.hasSpoilers is bool
+        && data.status in ['published', 'hidden', 'flagged']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReviewLike(data) {
+      return data.keys().hasAll(['userId', 'reviewId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'reviewId', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.reviewId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRating(data) {
+      return data.keys().hasAll(['userId', 'manhwaId', 'score', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'manhwaId', 'score', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.manhwaId)
+        && data.score is number && data.score >= 1 && data.score <= 10
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reporterId', 'targetType', 'targetId', 'manhwaId', 'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.reporterId)
+        && data.targetType in ['review', 'manhwa', 'user']
+        && isValidId(data.targetId)
+        && (!('manhwaId' in data) || (data.manhwaId is string && data.manhwaId.size() <= 128))
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 120
+        && (!('details' in data) || (data.details is string && data.details.size() <= 1000))
+        && data.status in ['open', 'reviewed', 'resolved', 'dismissed']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedSearch(data) {
+      return data.keys().hasAll(['userId', 'query', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'query', 'filtersSummary', 'createdAt'])
+        && isValidId(data.userId)
+        && data.query is string && data.query.size() >= 1 && data.query.size() <= 200
+        && (!('filtersSummary' in data) || (data.filtersSummary is string && data.filtersSummary.size() <= 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRecommendationHistory(data) {
+      return data.keys().hasAll(['userId', 'prompt', 'recommendedIds', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'prompt', 'extractedSummary', 'recommendedIds', 'createdAt'])
+        && isValidId(data.userId)
+        && data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 1000
+        && (!('extractedSummary' in data) || (data.extractedSummary is string && data.extractedSummary.size() <= 500))
+        && isStringList(data.recommendedIds, 20)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 254
+        && data.role in ['admin', 'moderator']
+        && data.grantedBy is string && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserCollection(data) {
+      return data.keys().hasAll(['id', 'userId', 'ownerUsername', 'ownerDisplayName', 'title', 'manhwaIds', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'ownerUsername', 'ownerDisplayName', 'title', 'description', 'manhwaIds', 'isPublic', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidUsername(data.ownerUsername)
+        && data.ownerDisplayName is string && data.ownerDisplayName.size() >= 1 && data.ownerDisplayName.size() <= 60
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && isStringList(data.manhwaIds, 50)
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminActivityLog(data) {
+      return data.keys().hasAll(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && isValidId(data.adminUid)
+        && data.adminEmail is string && data.adminEmail.size() <= 254
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetType in ['manhwa', 'user', 'report', 'feedback', 'review', 'system']
+        && isValidId(data.targetId)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFeedbackMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'category', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'name', 'email', 'category', 'message', 'status', 'createdAt'])
+        && (!('userId' in data) || (data.userId is string && data.userId.size() <= 128))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.category in ['bug', 'metadata', 'feature', 'general']
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 2000
+        && data.status in ['new', 'reviewed', 'resolved']
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Match Blocks (Phase 4)
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == userId
+        && incoming().accountStatus == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['emailVerified', 'onboardingCompleted', 'onboardingSkipped', 'accountStatus', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /user_profiles/{userId} {
+      allow get: if isValidId(userId) && (existing().isPublic == true || isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || existing().isPublic == true || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'photoURL', 'bio', 'favoriteGenres', 'favoriteManhwaIds', 'isPublic', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /usernames/{usernameKey} {
+      allow get: if isValidLowerUsername(usernameKey);
+      allow create: if isSignedIn()
+        && isValidLowerUsername(usernameKey)
+        && isValidUsernameClaim(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().username == usernameKey
+        && incoming().createdAt == request.time;
+      allow delete: if isValidLowerUsername(usernameKey) && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    match /user_preferences/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreferences(incoming())
+        && incoming().uid == userId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserPreferences(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /manhwa/{manhwaId} {
+      allow get: if isValidId(manhwaId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isAdmin()
+        && isValidId(manhwaId)
+        && isValidManhwa(incoming())
+        && incoming().id == manhwaId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(manhwaId)
+        && isValidManhwa(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(manhwaId);
+    }
+
+    match /title_aliases/{aliasId} {
+      allow get: if isValidId(aliasId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(aliasId) && isValidTitleAlias(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(aliasId) && isValidTitleAlias(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(aliasId);
+    }
+
+    match /genres/{genreId} {
+      allow get: if isValidId(genreId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(genreId) && isValidTaxonomy(incoming()) && incoming().id == genreId && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(genreId);
+    }
+
+    match /themes/{themeId} {
+      allow get: if isValidId(themeId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(themeId) && isValidTaxonomy(incoming()) && incoming().id == themeId && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(themeId);
+    }
+
+    match /authors/{authorId} {
+      allow get: if isValidId(authorId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(authorId) && isValidTaxonomy(incoming()) && incoming().id == authorId && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(authorId);
+    }
+
+    match /artists/{artistId} {
+      allow get: if isValidId(artistId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(artistId) && isValidTaxonomy(incoming()) && incoming().id == artistId && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(artistId);
+    }
+
+    match /external_sources/{sourceId} {
+      allow get: if isValidId(sourceId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(sourceId) && isValidExternalSource(incoming()) && incoming().id == sourceId && incoming().lastCheckedAt == request.time;
+      allow delete: if isAdmin() && isValidId(sourceId);
+    }
+
+    match /title_source_records/{recordId} {
+      allow get: if isValidId(recordId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(recordId) && isValidTitleSourceRecord(incoming()) && incoming().lastVerifiedAt == request.time;
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    match /user_library/{entryId} {
+      allow get: if isValidId(entryId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(entryId)
+        && isValidLibraryEntry(incoming())
+        && incoming().userId == request.auth.uid
+        && entryId == (request.auth.uid + '_' + incoming().manhwaId)
+        && incoming().addedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(entryId)
+        && isValidLibraryEntry(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().manhwaId == existing().manhwaId
+        && incoming().addedAt == existing().addedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'currentChapter', 'totalChapters', 'personalRating', 'notes', 'isFavorite', 'completedAt', 'updatedAt', 'manhwaTitle', 'coverImage']);
+      allow delete: if isValidId(entryId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /user_favorites/{favId} {
+      allow get: if isValidId(favId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(favId)
+        && isValidFavorite(incoming())
+        && incoming().userId == request.auth.uid
+        && favId == (request.auth.uid + '_' + incoming().manhwaId)
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(favId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /user_bookmarks/{bmId} {
+      allow get: if isValidId(bmId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(bmId)
+        && isValidBookmark(incoming())
+        && incoming().userId == request.auth.uid
+        && bmId == (request.auth.uid + '_' + incoming().manhwaId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(bmId)
+        && isValidBookmark(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().manhwaId == existing().manhwaId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'collectionTag', 'updatedAt']);
+      allow delete: if isValidId(bmId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /followed_titles/{followId} {
+      allow get: if isValidId(followId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(followId)
+        && isValidFollowedTitle(incoming())
+        && incoming().userId == request.auth.uid
+        && followId == (request.auth.uid + '_' + incoming().manhwaId)
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(followId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /reading_history/{historyId} {
+      allow get: if isValidId(historyId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(historyId)
+        && isValidHistoryEntry(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(historyId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && (incoming().userId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(notifId)
+        && isValidNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notifId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().status == 'published' || isOwner(existing().userId) || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'published'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().userId == existing().userId
+        && incoming().manhwaId == existing().manhwaId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().userId == request.auth.uid
+            && existing().status == 'published'
+            && incoming().status == 'published'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'title', 'body', 'hasSpoilers', 'updatedAt', 'authorName', 'authorPhoto'])
+          )
+        );
+      allow delete: if isValidId(reviewId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /review_likes/{likeId} {
+      allow get: if isValidId(likeId);
+      allow list: if existing().reviewId is string;
+      allow create: if isSignedIn()
+        && isValidId(likeId)
+        && isValidReviewLike(incoming())
+        && incoming().userId == request.auth.uid
+        && likeId == (request.auth.uid + '_' + incoming().reviewId)
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(likeId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /ratings/{ratingId} {
+      allow get: if isValidId(ratingId);
+      allow list: if existing().manhwaId is string || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(ratingId)
+        && isValidRating(incoming())
+        && incoming().userId == request.auth.uid
+        && ratingId == (request.auth.uid + '_' + incoming().manhwaId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(ratingId)
+        && isValidRating(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().manhwaId == existing().manhwaId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['score', 'updatedAt']);
+      allow delete: if isValidId(ratingId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isOwner(existing().reporterId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().reporterId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    match /saved_searches/{searchId} {
+      allow get: if isValidId(searchId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(searchId)
+        && isValidSavedSearch(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(searchId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /recommendation_history/{recId} {
+      allow get: if isValidId(recId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(recId)
+        && isValidRecommendationHistory(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(recId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /admin_roles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminRole(incoming()) && incoming().uid == userId && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(userId) && isValidAdminRole(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /user_collections/{collectionId} {
+      allow get: if isValidId(collectionId) && (existing().isPublic == true || isOwner(existing().userId) || isAdmin());
+      allow list: if existing().isPublic == true || isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(collectionId)
+        && isValidUserCollection(incoming())
+        && incoming().id == collectionId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(collectionId)
+        && isValidUserCollection(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'manhwaIds', 'isPublic', 'ownerUsername', 'ownerDisplayName', 'updatedAt']);
+      allow delete: if isValidId(collectionId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    match /admin_activity_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidAdminActivityLog(incoming())
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time;
+    }
+
+    match /feedback_messages/{msgId} {
+      allow get: if isAdmin() && isValidId(msgId);
+      allow list: if isAdmin();
+      allow create: if isValidId(msgId)
+        && isValidFeedbackMessage(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid));
+      allow update: if isAdmin()
+        && isValidId(msgId)
+        && isValidFeedbackMessage(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(msgId);
+    }
+  }
+}

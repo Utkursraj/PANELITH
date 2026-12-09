@@ -1,0 +1,523 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account metadata including email and authentication provider.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "provider": { "type": "string", "enum": ["google.com", "password", "unknown"] },
+        "emailVerified": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "onboardingSkipped": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "deleted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "provider", "onboardingCompleted", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile record excluding sensitive email/PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-zA-Z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "favoriteGenres": { "type": "array", "maxLength": 15 },
+        "favoriteManhwaIds": { "type": "array", "maxLength": 30 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "isPublic", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Unique lowercase username claim mapping to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Onboarding tastes, recommendation settings, privacy, notifications, and theme.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "favoriteGenres": { "type": "array", "maxLength": 20 },
+        "favoriteManhwaIds": { "type": "array", "maxLength": 30 },
+        "protagonistTypes": { "type": "array", "maxLength": 12 },
+        "preferredThemes": { "type": "array", "maxLength": 20 },
+        "romancePreference": { "type": "string", "enum": ["no_romance", "minimal", "moderate", "heavy", "no_preference"] },
+        "publicationPreference": { "type": "string", "enum": ["completed", "ongoing", "both"] },
+        "readingMoods": { "type": "array", "maxLength": 10 },
+        "themeMode": { "type": "string", "enum": ["dark", "light", "system"] },
+        "inAppNotifications": { "type": "boolean" },
+        "emailNotifications": { "type": "boolean" },
+        "followedUpdatesNotifications": { "type": "boolean" },
+        "showReadingActivity": { "type": "boolean" },
+        "showReviews": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "romancePreference", "publicationPreference", "themeMode", "updatedAt"]
+    },
+    "Manhwa": {
+      "title": "Manhwa",
+      "description": "Verified catalog entry for a manhwa title.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "alternativeTitles": { "type": "array", "maxLength": 15 },
+        "synopsis": { "type": "string", "maxLength": 4000 },
+        "author": { "type": "string", "maxLength": 120 },
+        "artist": { "type": "string", "maxLength": 120 },
+        "genres": { "type": "array", "maxLength": 15 },
+        "themes": { "type": "array", "maxLength": 25 },
+        "protagonistTypes": { "type": "array", "maxLength": 10 },
+        "protagonistGender": { "type": "string", "enum": ["male", "female", "ensemble", "unknown"] },
+        "romanceLevel": { "type": "string", "enum": ["none", "minimal", "moderate", "heavy", "unknown"] },
+        "publicationStatus": { "type": "string", "enum": ["ongoing", "completed", "hiatus", "cancelled", "unknown"] },
+        "chapterCount": { "type": "number" },
+        "releaseYear": { "type": "number" },
+        "externalScore": { "type": "number" },
+        "popularity": { "type": "number" },
+        "artStyle": { "type": "string", "maxLength": 80 },
+        "readingMoods": { "type": "array", "maxLength": 10 },
+        "contentWarnings": { "type": "array", "maxLength": 10 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "bannerImage": { "type": "string", "maxLength": 500 },
+        "officialUrl": { "type": "string", "maxLength": 500 },
+        "officialPlatform": { "type": "string", "maxLength": 80 },
+        "sourceName": { "type": "string", "enum": ["anilist", "mangadex", "manual"] },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "lastVerifiedAt": { "type": "string", "maxLength": 64 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "pending", "archived"] },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "publicationStatus", "sourceName", "verificationStatus", "isPublished", "createdAt", "updatedAt"]
+    },
+    "TitleAlias": {
+      "title": "TitleAlias",
+      "description": "Alternative title or localization record linked to a manhwa.",
+      "type": "object",
+      "properties": {
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alias": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "language": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["manhwaId", "alias", "createdAt"]
+    },
+    "TaxonomyItem": {
+      "title": "TaxonomyItem",
+      "description": "Genre, theme, author, or artist metadata entity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "updatedAt"]
+    },
+    "ExternalSource": {
+      "title": "ExternalSource",
+      "description": "External data provider status and provenance metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "baseUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["healthy", "degraded", "offline"] },
+        "attribution": { "type": "string", "maxLength": 300 },
+        "rateLimitNote": { "type": "string", "maxLength": 200 },
+        "lastCheckedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "baseUrl", "status", "lastCheckedAt"]
+    },
+    "TitleSourceRecord": {
+      "title": "TitleSourceRecord",
+      "description": "Provenance record linking a manhwa to an external catalog source.",
+      "type": "object",
+      "properties": {
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceName": { "type": "string", "enum": ["anilist", "mangadex", "manual"] },
+        "externalId": { "type": "string", "maxLength": 128 },
+        "externalUrl": { "type": "string", "maxLength": 500 },
+        "conflictFlag": { "type": "boolean" },
+        "conflictNotes": { "type": "string", "maxLength": 500 },
+        "lastVerifiedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["manhwaId", "sourceName", "externalId", "conflictFlag", "lastVerifiedAt"]
+    },
+    "UserLibraryEntry": {
+      "title": "UserLibraryEntry",
+      "description": "Personal reading list entry for a user and manhwa.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["reading", "completed", "plan_to_read", "on_hold", "dropped"] },
+        "currentChapter": { "type": "number" },
+        "totalChapters": { "type": "number" },
+        "personalRating": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "isFavorite": { "type": "boolean" },
+        "addedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "manhwaId", "manhwaTitle", "status", "currentChapter", "addedAt", "updatedAt"]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "User favorite manhwa record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "genres": { "type": "array", "maxLength": 15 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "manhwaId", "manhwaTitle", "createdAt"]
+    },
+    "UserBookmark": {
+      "title": "UserBookmark",
+      "description": "Read-later bookmark with personal notes and folder tag.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "note": { "type": "string", "maxLength": 500 },
+        "collectionTag": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "manhwaId", "manhwaTitle", "createdAt", "updatedAt"]
+    },
+    "FollowedTitle": {
+      "title": "FollowedTitle",
+      "description": "User subscription to updates for a manhwa.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "lastKnownChapter": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "manhwaId", "manhwaTitle", "createdAt"]
+    },
+    "ReadingHistoryEntry": {
+      "title": "ReadingHistoryEntry",
+      "description": "Chronological activity log for views and chapter updates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "action": { "type": "string", "enum": ["viewed", "chapter_updated", "status_changed"] },
+        "chapterNumber": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "manhwaId", "manhwaTitle", "action", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app notification for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["chapter_update", "followed_update", "recommendation", "security"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "manhwaId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "message", "isRead", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Community review for a manhwa title.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorPhoto": { "type": "string", "maxLength": 500 },
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "hasSpoilers": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["published", "hidden", "flagged"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "manhwaId", "manhwaTitle", "rating", "title", "body", "hasSpoilers", "status", "createdAt", "updatedAt"]
+    },
+    "ReviewLike": {
+      "title": "ReviewLike",
+      "description": "Unique helpful vote by a user on a review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reviewId", "createdAt"]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "Unique community rating (1-10) by a user for a manhwa.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "score": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "manhwaId", "score", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Moderation report submitted by a user.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["review", "manhwa", "user"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "manhwaId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved", "dismissed"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "SavedSearch": {
+      "title": "SavedSearch",
+      "description": "User recent or saved search query.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "filtersSummary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "query", "createdAt"]
+    },
+    "RecommendationHistory": {
+      "title": "RecommendationHistory",
+      "description": "Log of AI Finder recommendation sessions for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "extractedSummary": { "type": "string", "maxLength": 500 },
+        "recommendedIds": { "type": "array", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "prompt", "recommendedIds", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Administrator role assignment record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["admin", "moderator"] },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "grantedBy", "createdAt"]
+    },
+    "UserCollection": {
+      "title": "UserCollection",
+      "description": "Custom shareable reading list curated by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUsername": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-zA-Z0-9_]+$" },
+        "ownerDisplayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "manhwaIds": { "type": "array", "maxLength": 50 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "ownerUsername", "ownerDisplayName", "title", "manhwaIds", "isPublic", "createdAt", "updatedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Audit log of administrative catalog, moderation, and role changes.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["manhwa", "user", "report", "feedback", "review", "system"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "FeedbackMessage": {
+      "title": "FeedbackMessage",
+      "description": "User-submitted contact and feedback messages.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "category": { "type": "string", "enum": ["bug", "metadata", "feature", "general"] },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "category", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account records isolated to owner and admins."
+    },
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public/private user profiles without email PII."
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase username claims."
+    },
+    "/user_preferences/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Onboarding preferences, notification settings, privacy, and theme preferences."
+    },
+    "/manhwa/{manhwaId}": {
+      "schema": { "$ref": "#/entities/Manhwa" },
+      "description": "Published and admin-managed manhwa catalog entries."
+    },
+    "/title_aliases/{aliasId}": {
+      "schema": { "$ref": "#/entities/TitleAlias" },
+      "description": "Alternative titles linked to catalog manhwa."
+    },
+    "/genres/{genreId}": {
+      "schema": { "$ref": "#/entities/TaxonomyItem" },
+      "description": "Curated genre taxonomy."
+    },
+    "/themes/{themeId}": {
+      "schema": { "$ref": "#/entities/TaxonomyItem" },
+      "description": "Curated theme taxonomy."
+    },
+    "/authors/{authorId}": {
+      "schema": { "$ref": "#/entities/TaxonomyItem" },
+      "description": "Author metadata records."
+    },
+    "/artists/{artistId}": {
+      "schema": { "$ref": "#/entities/TaxonomyItem" },
+      "description": "Artist metadata records."
+    },
+    "/external_sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/ExternalSource" },
+      "description": "External catalog source adapter health and provenance."
+    },
+    "/title_source_records/{recordId}": {
+      "schema": { "$ref": "#/entities/TitleSourceRecord" },
+      "description": "Per-title source provenance and conflict tracking."
+    },
+    "/user_library/{entryId}": {
+      "schema": { "$ref": "#/entities/UserLibraryEntry" },
+      "description": "User reading library entries keyed by uid_manhwaId."
+    },
+    "/user_favorites/{favId}": {
+      "schema": { "$ref": "#/entities/UserFavorite" },
+      "description": "User favorite manhwa keyed by uid_manhwaId."
+    },
+    "/user_bookmarks/{bmId}": {
+      "schema": { "$ref": "#/entities/UserBookmark" },
+      "description": "User read-later bookmarks keyed by uid_manhwaId."
+    },
+    "/followed_titles/{followId}": {
+      "schema": { "$ref": "#/entities/FollowedTitle" },
+      "description": "User followed manhwa titles keyed by uid_manhwaId."
+    },
+    "/reading_history/{historyId}": {
+      "schema": { "$ref": "#/entities/ReadingHistoryEntry" },
+      "description": "User reading history log."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User in-app notifications."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Community reviews on manhwa titles."
+    },
+    "/review_likes/{likeId}": {
+      "schema": { "$ref": "#/entities/ReviewLike" },
+      "description": "Helpful votes on reviews keyed by uid_reviewId."
+    },
+    "/ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/Rating" },
+      "description": "Unique user ratings per manhwa keyed by uid_manhwaId."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "User-submitted moderation reports."
+    },
+    "/saved_searches/{searchId}": {
+      "schema": { "$ref": "#/entities/SavedSearch" },
+      "description": "User search history and saved queries."
+    },
+    "/recommendation_history/{recId}": {
+      "schema": { "$ref": "#/entities/RecommendationHistory" },
+      "description": "User AI Finder recommendation logs."
+    },
+    "/admin_roles/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Administrator role assignments."
+    },
+    "/user_collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/UserCollection" },
+      "description": "Custom shareable reading collections created by members."
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminActivityLog" },
+      "description": "Audit log of admin console mutations."
+    },
+    "/feedback_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/FeedbackMessage" },
+      "description": "Contact and feedback submissions for administrator review."
+    }
+  }
+}
