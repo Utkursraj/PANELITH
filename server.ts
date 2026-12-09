@@ -332,6 +332,10 @@ async function startServer() {
     }
   });
 
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.status(200).json({ ok: true, service: 'panelith' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -346,7 +350,7 @@ async function startServer() {
     });
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`PANELITH server listening on http://0.0.0.0:${PORT}`);
   });
