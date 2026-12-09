@@ -17,8 +17,11 @@ import { rankSimilarTitles } from './src/lib/similarity.ts';
 import type { ManhwaItem } from './src/types/manhwa.ts';
 
 const firebaseConfigPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-let firebaseProjectId = '';
-if (fs.existsSync(firebaseConfigPath)) {
+let firebaseProjectId =
+  process.env.FIREBASE_PROJECT_ID ||
+  process.env.VITE_FIREBASE_PROJECT_ID ||
+  '';
+if (!firebaseProjectId && fs.existsSync(firebaseConfigPath)) {
   const cfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf-8'));
   if (cfg.projectId && cfg.projectId !== 'remixed-project-id') {
     firebaseProjectId = cfg.projectId;
